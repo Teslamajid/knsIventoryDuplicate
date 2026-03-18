@@ -2,18 +2,20 @@ import { useState, useEffect } from 'react';
 import Sidebar from '../../components/Sidebar';
 import { adminNavItems } from './adminNav';
 import { supabase } from '../../lib/supabase';
+import { useToast } from '../../context/ToastContext';
 import '../../styles/Dashboard.css';
 
 export default function Reports() {
+  const { showToast } = useToast();
   const [categoryData, setCategoryData] = useState([]);
   const [stockStatus, setStockStatus] = useState({ adequate: 0, low: 0, critical: 0 });
+  const [usageTrends, setUsageTrends] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function fetch() {
       const { data: items } = await supabase.from('inventory_items').select('category, quantity');
       if (items) {
-        // Category aggregation
         const catMap = {};
         let adequate = 0, low = 0, critical = 0;
         items.forEach((item) => {
@@ -29,6 +31,19 @@ export default function Reports() {
         })));
         setStockStatus({ adequate, low, critical });
       }
+
+      // Usage Trends: aggregate movements by type over last 30 days
+      const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString();
+      const { data: movements } = await supabase.from('stock_movements').select('movement_type, quantity').gte('created_at', thirtyDaysAgo);
+      if (movements) {
+        const typeCounts = { Issue: 0, Return: 0, Transfer: 0 };
+        movements.forEach((m) => { typeCounts[m.movement_type] = (typeCounts[m.movement_type] || 0) + m.quantity; });
+        const maxTrend = Math.max(...Object.values(typeCounts), 1);
+        setUsageTrends(Object.entries(typeCounts).map(([type, count]) => ({
+          type, count, width: `${Math.round((count / maxTrend) * 100)}%`,
+        })));
+      }
+
       setLoading(false);
     }
     fetch();
@@ -36,35 +51,55 @@ export default function Reports() {
 
   async function exportCSV(type) {
     let csv = '';
-    if (type === 'Inventory Summary') {
-      const { data } = await supabase.from('inventory_items').select('*');
-      csv = 'Name,Category,Department,Quantity,Condition\n' +
-        (data || []).map((i) => `"${i.name}","${i.category}","${i.department}",${i.quantity},"${i.condition}"`).join('\n');
-    } else if (type === 'Movement Report') {
-      const { data } = await supabase.from('stock_movements').select('*').order('created_at', { ascending: false });
-      csv = 'Date,Item,Type,From,To,Quantity,Notes\n' +
-        (data || []).map((m) => `"${new Date(m.created_at).toLocaleDateString()}","${m.item_name}","${m.movement_type}","${m.from_location}","${m.to_location}",${m.quantity},"${m.notes || ''}"`).join('\n');
-    } else if (type === 'Request Log') {
-      const { data } = await supabase.from('requests').select('*').order('created_at', { ascending: false });
-      csv = 'ID,Item,Quantity,Priority,Status,Date\n' +
-        (data || []).map((r) => `${r.id},"${r.item_name}",${r.quantity},"${r.priority}","${r.status}","${new Date(r.created_at).toLocaleDateString()}"`).join('\n');
-    } else if (type === 'Low Stock Alert') {
-      const { data } = await supabase.from('inventory_items').select('*').lt('quantity', 5);
-      csv = 'Name,Category,Department,Quantity,Condition\n' +
-        (data || []).map((i) => `"${i.name}","${i.category}","${i.department}",${i.quantity},"${i.condition}"`).join('\n');
-    } else {
-      alert(`Generating ${type}...`);
-      return;
+    try {
+      if (type === 'Inventory Summary') {
+        const { data } = await supabase.from('inventory_items').select('*');
+        csv = 'Name,Category,Department,Quantity,Condition\n' +
+          (data || []).map((i) => `"${i.name}","${i.category}","${i.department}",${i.quantity},"${i.condition}"`).join('\n');
+      } else if (type === 'Movement Report') {
+        const { data } = await supabase.from('stock_movements').select('*').order('created_at', { ascending: false });
+        csv = 'Date,Item,Type,From,To,Quantity,Notes\n' +
+          (data || []).map((m) => `"${new Date(m.created_at).toLocaleDateString()}","${m.item_name}","${m.movement_type}","${m.from_location}","${m.to_location}",${m.quantity},"${m.notes || ''}"`).join('\n');
+      } else if (type === 'Request Log') {
+        const { data } = await supabase.from('requests').select('*').order('created_at', { ascending: false });
+        csv = 'ID,Item,Quantity,Priority,Status,Date\n' +
+          (data || []).map((r) => `${r.id},"${r.item_name}",${r.quantity},"${r.priority}","${r.status}","${new Date(r.created_at).toLocaleDateString()}"`).join('\n');
+      } else if (type === 'Low Stock Alert') {
+        const { data } = await supabase.from('inventory_items').select('*').lt('quantity', 5);
+        csv = 'Name,Category,Department,Quantity,Condition\n' +
+          (data || []).map((i) => `"${i.name}","${i.category}","${i.department}",${i.quantity},"${i.condition}"`).join('\n');
+      } else if (type === 'Usage Trends') {
+        const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString();
+        const { data } = await supabase.from('stock_movements').select('*').gte('created_at', thirtyDaysAgo).order('created_at', { ascending: false });
+        csv = 'Date,Item,Type,From,To,Quantity,Notes\n' +
+          (data || []).map((m) => `"${new Date(m.created_at).toLocaleDateString()}","${m.item_name}","${m.movement_type}","${m.from_location}","${m.to_location}",${m.quantity},"${m.notes || ''}"`).join('\n');
+      } else if (type === 'Export Data') {
+        // Export all tables as combined CSV
+        const [{ data: inv }, { data: mov }, { data: req }] = await Promise.all([
+          supabase.from('inventory_items').select('*'),
+          supabase.from('stock_movements').select('*'),
+          supabase.from('requests').select('*'),
+        ]);
+        csv = '=== INVENTORY ===\nName,Category,Department,Quantity,Condition\n' +
+          (inv || []).map((i) => `"${i.name}","${i.category}","${i.department}",${i.quantity},"${i.condition}"`).join('\n') +
+          '\n\n=== MOVEMENTS ===\nDate,Item,Type,From,To,Quantity\n' +
+          (mov || []).map((m) => `"${new Date(m.created_at).toLocaleDateString()}","${m.item_name}","${m.movement_type}","${m.from_location}","${m.to_location}",${m.quantity}`).join('\n') +
+          '\n\n=== REQUESTS ===\nID,Item,Quantity,Priority,Status,Date\n' +
+          (req || []).map((r) => `${r.id},"${r.item_name}",${r.quantity},"${r.priority}","${r.status}","${new Date(r.created_at).toLocaleDateString()}"`).join('\n');
+      }
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${type.toLowerCase().replace(/\s+/g, '-')}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast(`${type} exported successfully!`, 'success');
+    } catch (err) {
+      showToast('Export failed: ' + err.message, 'error');
     }
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${type.toLowerCase().replace(/\s+/g, '-')}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
   }
 
   return (
@@ -87,13 +122,8 @@ export default function Reports() {
                   <p style={{ color: '#999' }}>No inventory data yet.</p>
                 ) : categoryData.map((item) => (
                   <div className="chart-item" key={item.label}>
-                    <div className="chart-info">
-                      <span className="chart-label">{item.label}</span>
-                      <span className="chart-value">{item.value}</span>
-                    </div>
-                    <div className="progress-bar-container">
-                      <div className={`progress-bar ${item.color}`} style={{ width: item.width }}></div>
-                    </div>
+                    <div className="chart-info"><span className="chart-label">{item.label}</span><span className="chart-value">{item.value}</span></div>
+                    <div className="progress-bar-container"><div className={`progress-bar ${item.color}`} style={{ width: item.width }}></div></div>
                   </div>
                 ))}
               </div>
@@ -101,19 +131,21 @@ export default function Reports() {
               <div className="report-card">
                 <h2>Stock Status</h2>
                 <div className="status-list">
-                  <div className="status-item">
-                    <div className="status-label-group"><div className="status-dot green"></div><span>Adequate Stock</span></div>
-                    <span className="chart-value">{stockStatus.adequate.toLocaleString()} items</span>
-                  </div>
-                  <div className="status-item">
-                    <div className="status-label-group"><div className="status-dot yellow"></div><span>Low Stock</span></div>
-                    <span className="chart-value">{stockStatus.low.toLocaleString()} items</span>
-                  </div>
-                  <div className="status-item">
-                    <div className="status-label-group"><div className="status-dot red"></div><span>Critical Stock</span></div>
-                    <span className="chart-value">{stockStatus.critical.toLocaleString()} items</span>
-                  </div>
+                  <div className="status-item"><div className="status-label-group"><div className="status-dot green"></div><span>Adequate Stock</span></div><span className="chart-value">{stockStatus.adequate.toLocaleString()} items</span></div>
+                  <div className="status-item"><div className="status-label-group"><div className="status-dot yellow"></div><span>Low Stock</span></div><span className="chart-value">{stockStatus.low.toLocaleString()} items</span></div>
+                  <div className="status-item"><div className="status-label-group"><div className="status-dot red"></div><span>Critical Stock</span></div><span className="chart-value">{stockStatus.critical.toLocaleString()} items</span></div>
                 </div>
+
+                <h2 style={{ marginTop: 30 }}>Usage Trends (30 days)</h2>
+                {usageTrends.length === 0 ? (
+                  <p style={{ color: '#999' }}>No movement data in the last 30 days.</p>
+                ) : usageTrends.map((t) => (
+                  <div className="trend-row" key={t.type}>
+                    <span className="trend-label">{t.type}</span>
+                    <div className="trend-bar-bg"><div className={`trend-bar ${t.type.toLowerCase()}`} style={{ width: t.width }}></div></div>
+                    <span className="trend-count">{t.count}</span>
+                  </div>
+                ))}
               </div>
             </div>
 

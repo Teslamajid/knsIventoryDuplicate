@@ -1,21 +1,27 @@
 import { useState, useEffect } from 'react';
 import Sidebar from '../../components/Sidebar';
+import Pagination from '../../components/Pagination';
 import { adminNavItems } from './adminNav';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
+import { validateRequired, validateQuantity } from '../../utils/validation';
 import '../../styles/Dashboard.css';
 
 export default function StockMovement() {
   const { profile } = useAuth();
+  const { showToast } = useToast();
   const [movements, setMovements] = useState([]);
   const [inventoryItems, setInventoryItems] = useState([]);
   const [form, setForm] = useState({ type: '', item: '', quantity: '', recipient: '', notes: '' });
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
     async function fetch() {
       const [movRes, itemRes] = await Promise.all([
-        supabase.from('stock_movements').select('*').order('created_at', { ascending: false }).limit(20),
+        supabase.from('stock_movements').select('*').order('created_at', { ascending: false }).limit(100),
         supabase.from('inventory_items').select('name'),
       ]);
       setMovements(movRes.data || []);
@@ -27,25 +33,27 @@ export default function StockMovement() {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    const err = validateRequired(form.type, 'Movement type') || validateRequired(form.item, 'Item name') ||
+      validateQuantity(form.quantity) || validateRequired(form.recipient, 'Recipient');
+    if (err) { showToast(err, 'error'); return; }
+
     let from_location = 'Warehouse', to_location = form.recipient;
     if (form.type === 'Return') { from_location = form.recipient; to_location = 'Warehouse'; }
     else if (form.type === 'Transfer') { from_location = 'IT Department'; to_location = form.recipient; }
 
     const { data, error } = await supabase.from('stock_movements').insert([{
-      item_name: form.item,
-      movement_type: form.type,
-      from_location,
-      to_location,
-      quantity: parseInt(form.quantity),
-      notes: form.notes,
-      created_by: profile?.id || null,
+      item_name: form.item, movement_type: form.type, from_location, to_location,
+      quantity: parseInt(form.quantity), notes: form.notes, created_by: profile?.id || null,
     }]).select();
 
-    if (error) { alert('Error recording movement: ' + error.message); return; }
+    if (error) { showToast('Error recording movement: ' + error.message, 'error'); return; }
     setMovements([...(data || []), ...movements]);
     setForm({ type: '', item: '', quantity: '', recipient: '', notes: '' });
-    alert('Stock movement recorded successfully!');
+    showToast('Stock movement recorded successfully!', 'success');
   }
+
+  const totalPages = Math.ceil(movements.length / pageSize);
+  const paged = movements.slice((page - 1) * pageSize, page * pageSize);
 
   return (
     <div className="container">
@@ -68,9 +76,7 @@ export default function StockMovement() {
                     <label>Movement Type</label>
                     <select required value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
                       <option value="" disabled>Select type</option>
-                      <option value="Issue">Issue</option>
-                      <option value="Return">Return</option>
-                      <option value="Transfer">Transfer</option>
+                      <option value="Issue">Issue</option><option value="Return">Return</option><option value="Transfer">Transfer</option>
                     </select>
                   </div>
                   <div className="form-group">
@@ -104,22 +110,19 @@ export default function StockMovement() {
             <section className="recent-movements-container">
               <div className="section-header"><h2>Recent Movements</h2></div>
               <table className="inventory-table">
-                <thead>
-                  <tr><th>Date</th><th>Item</th><th>Type</th><th>From</th><th>To</th><th>Quantity</th></tr>
-                </thead>
+                <thead><tr><th>Date</th><th>Item</th><th>Type</th><th>From</th><th>To</th><th>Quantity</th></tr></thead>
                 <tbody>
-                  {movements.map((m) => (
+                  {paged.map((m) => (
                     <tr key={m.id}>
                       <td>{new Date(m.created_at).toLocaleDateString()}</td>
                       <td className="item-name-cell">{m.item_name}</td>
                       <td><span className={`badge ${m.movement_type.toLowerCase()}`}>{m.movement_type}</span></td>
-                      <td>{m.from_location}</td>
-                      <td>{m.to_location}</td>
-                      <td>{m.quantity}</td>
+                      <td>{m.from_location}</td><td>{m.to_location}</td><td>{m.quantity}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              <Pagination currentPage={page} totalPages={totalPages} onPageChange={setPage} totalItems={movements.length} pageSize={pageSize} onPageSizeChange={setPageSize} />
             </section>
           </>
         )}

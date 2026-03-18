@@ -1706,3 +1706,200 @@ body {
 .user-table tr:hover {
     background-color: #fafafa;
 }
+
+/* ============ Toast Notifications ============ */
+.toast-container {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 400px;
+}
+
+.toast {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 20px;
+    border-radius: 10px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+    animation: toastSlideIn 0.3s ease-out;
+    min-width: 280px;
+    font-size: 0.9rem;
+    font-weight: 500;
+}
+
+@keyframes toastSlideIn {
+    from { transform: translateX(100%); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+}
+
+.toast-success { background: #e6f4ea; color: #137333; border-left: 4px solid #34a853; }
+.toast-error { background: #fce8e6; color: #c5221f; border-left: 4px solid #ea4335; }
+.toast-info { background: #e8f0fe; color: #1967d2; border-left: 4px solid #4285f4; }
+.toast-warning { background: #fef7e0; color: #b06000; border-left: 4px solid #fbbc04; }
+
+.toast-message { flex: 1; margin-right: 12px; }
+
+.toast-close {
+    background: none;
+    border: none;
+    font-size: 1.2rem;
+    cursor: pointer;
+    color: inherit;
+    opacity: 0.7;
+    padding: 0 4px;
+    line-height: 1;
+}
+
+.toast-close:hover { opacity: 1; }
+
+/* ============ Confirm / Input Dialog ============ */
+.confirm-dialog {
+    width: 420px;
+    max-width: 92%;
+}
+
+.confirm-message {
+    color: var(--text-gray);
+    font-size: 0.95rem;
+    margin-bottom: 10px;
+    line-height: 1.5;
+}
+
+.btn-danger-action {
+    background: #ea4335 !important;
+}
+
+.btn-danger-action:hover {
+    background: #c5221f !important;
+}
+
+/* ============ Pagination ============ */
+.pagination-container {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 0;
+    margin-top: 16px;
+    border-top: 1px solid #f0f0f0;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.pagination-info {
+    font-size: 0.85rem;
+    color: var(--text-gray);
+}
+
+.pagination-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.pagination-btn {
+    padding: 6px 12px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    background: white;
+    cursor: pointer;
+    font-size: 0.85rem;
+    color: var(--text-dark);
+    transition: all 0.2s;
+}
+
+.pagination-btn:hover:not(:disabled):not(.active) {
+    background: #f1f3f4;
+    border-color: var(--primary-blue);
+    color: var(--primary-blue);
+}
+
+.pagination-btn.active {
+    background: var(--primary-blue);
+    color: white;
+    border-color: var(--primary-blue);
+}
+
+.pagination-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.pagination-ellipsis {
+    padding: 6px 8px;
+    color: var(--text-gray);
+}
+
+.pagination-size {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.85rem;
+    color: var(--text-gray);
+}
+
+.pagination-size select {
+    padding: 4px 8px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font-size: 0.85rem;
+    outline: none;
+}
+
+/* ============ Form Validation Errors ============ */
+.field-error {
+    color: #ea4335;
+    font-size: 0.8rem;
+    margin-top: 4px;
+}
+
+.input-error {
+    border-color: #ea4335 !important;
+}
+
+/* ============ Usage Trend Styles ============ */
+.trend-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid #f5f5f5;
+}
+
+.trend-row:last-child { border-bottom: none; }
+
+.trend-label {
+    min-width: 80px;
+    font-size: 0.85rem;
+    color: var(--text-gray);
+}
+
+.trend-bar-bg {
+    flex: 1;
+    height: 8px;
+    background: #f0f2f5;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.trend-bar {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.4s ease;
+}
+
+.trend-bar.issue { background: #34a853; }
+.trend-bar.return { background: #4285f4; }
+.trend-bar.transfer { background: #a142f4; }
+
+.trend-count {
+    min-width: 30px;
+    text-align: right;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-dark);
+}

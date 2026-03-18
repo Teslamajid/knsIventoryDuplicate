@@ -1,30 +1,38 @@
 -- ============================================================
--- KNS Inventory — Create / Promote Admin User
+-- KNS Inventory — Super Admin Setup
+-- Run this in Supabase SQL Editor (Dashboard → SQL Editor)
 -- ============================================================
--- Run this in your Supabase SQL Editor AFTER running schema.sql
--- and AFTER the user has signed up through the app.
 --
--- Step 1: Find the user's profile by email
--- Step 2: Update their role to 'admin'
+-- HOW TO USE (two steps):
+--
+-- STEP A — Create the auth user via the Supabase Dashboard:
+--   1. Go to Authentication → Users
+--   2. Click "Add user" → "Create new user"
+--   3. Email:    superadmin@kns.com
+--      Password: Admin@2026!
+--      Check "Auto Confirm User"
+--   4. Click "Create user"
+--
+-- STEP B — Run this SQL to promote the profile to admin:
 -- ============================================================
 
--- Option A: Promote an EXISTING user to admin by email
--- Replace 'tesla@gmail.com' with the email of the user you want to make admin
-UPDATE profiles
-SET role = 'admin'
-WHERE email = 'tesla@gmail.com';
+-- Promote the user to super admin
+UPDATE public.profiles
+SET role = 'admin',
+    full_name = 'Super Admin',
+    department = 'Administration',
+    status = 'Active'
+WHERE email = 'superadmin@kns.com';
 
--- Verify it worked:
-SELECT id, full_name, email, role, status
-FROM profiles
-WHERE email = 'tesla@gmail.com';
+-- If the trigger didn't create a profile, insert one
+INSERT INTO public.profiles (id, full_name, email, role, department, status)
+SELECT id, 'Super Admin', 'superadmin@kns.com', 'admin', 'Administration', 'Active'
+FROM auth.users
+WHERE email = 'superadmin@kns.com'
+  AND NOT EXISTS (SELECT 1 FROM public.profiles WHERE email = 'superadmin@kns.com');
 
 -- ============================================================
--- Option B: See all users and their roles
+-- Credentials:
+--   Email:    superadmin@kns.com
+--   Password: Admin@2026!
 -- ============================================================
--- SELECT id, full_name, email, role, status FROM profiles ORDER BY created_at;
-
--- ============================================================
--- Option C: Demote an admin back to staff
--- ============================================================
--- UPDATE profiles SET role = 'user' WHERE email = 'someone@example.com';

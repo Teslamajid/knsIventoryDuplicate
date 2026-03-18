@@ -3,17 +3,30 @@ import { useNavigate } from 'react-router-dom';
 import Sidebar from '../../components/Sidebar';
 import { userNavItems } from './userNav';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { supabase } from '../../lib/supabase';
+import { validateRequired, validateQuantity } from '../../utils/validation';
 import '../../styles/Dashboard.css';
 
 export default function SubmitRequest() {
   const navigate = useNavigate();
   const { profile } = useAuth();
+  const { showToast } = useToast();
   const [submitting, setSubmitting] = useState(false);
+  const [categories, setCategories] = useState([]);
   const [form, setForm] = useState({
     requestType: '', department: profile?.department || '', requestedBy: profile?.full_name || 'User',
     priority: '', itemName: '', category: '', quantity: 1, requiredDate: '', description: '',
   });
+
+  useEffect(() => {
+    // Fetch categories from DB instead of hardcoding
+    async function fetchCategories() {
+      const { data } = await supabase.from('categories').select('name').order('name');
+      setCategories((data || []).map((c) => c.name));
+    }
+    fetchCategories();
+  }, []);
 
   useEffect(() => {
     if (profile) {
@@ -27,6 +40,10 @@ export default function SubmitRequest() {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    const err = validateRequired(form.requestType, 'Request type') || validateRequired(form.itemName, 'Item name') ||
+      validateRequired(form.category, 'Category') || validateRequired(form.priority, 'Priority') || validateQuantity(form.quantity);
+    if (err) { showToast(err, 'error'); return; }
+
     setSubmitting(true);
     const { error } = await supabase.from('requests').insert([{
       requestor_id: profile.id,
@@ -41,11 +58,11 @@ export default function SubmitRequest() {
     }]);
 
     if (error) {
-      alert('Error submitting request: ' + error.message);
+      showToast('Error submitting request: ' + error.message, 'error');
       setSubmitting(false);
       return;
     }
-    alert('Request submitted successfully!');
+    showToast('Request submitted successfully!', 'success');
     navigate('/user/my-requests');
   }
 
@@ -67,26 +84,16 @@ export default function SubmitRequest() {
                 <label>Request Type</label>
                 <select required value={form.requestType} onChange={(e) => setForm({ ...form, requestType: e.target.value })}>
                   <option value="" disabled>Select request type</option>
-                  <option value="new">New Request</option>
-                  <option value="replacement">Replacement</option>
-                  <option value="repair">Repair</option>
+                  <option value="new">New Request</option><option value="replacement">Replacement</option><option value="repair">Repair</option>
                 </select>
               </div>
-              <div className="form-group">
-                <label>Department</label>
-                <input type="text" value={form.department} readOnly />
-              </div>
-              <div className="form-group">
-                <label>Requested By</label>
-                <input type="text" value={form.requestedBy} readOnly />
-              </div>
+              <div className="form-group"><label>Department</label><input type="text" value={form.department} readOnly /></div>
+              <div className="form-group"><label>Requested By</label><input type="text" value={form.requestedBy} readOnly /></div>
               <div className="form-group">
                 <label>Priority</label>
                 <select required value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
                   <option value="" disabled>Select priority</option>
-                  <option value="normal">Normal</option>
-                  <option value="high">High</option>
-                  <option value="urgent">Urgent</option>
+                  <option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option>
                 </select>
               </div>
             </div>
@@ -101,11 +108,7 @@ export default function SubmitRequest() {
                 <label>Category</label>
                 <select required value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
                   <option value="" disabled>Select category</option>
-                  <option value="Computers">Computers</option>
-                  <option value="Electronics">Electronics</option>
-                  <option value="Peripherals">Peripherals</option>
-                  <option value="Furniture">Furniture</option>
-                  <option value="Other">Other</option>
+                  {categories.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
               <div className="form-group">
@@ -128,9 +131,7 @@ export default function SubmitRequest() {
 
             <div className="form-footer">
               <button type="button" className="btn-cancel" onClick={() => navigate('/user/my-requests')}>Cancel</button>
-              <button type="submit" className="btn-submit" disabled={submitting}>
-                {submitting ? 'Submitting...' : 'Submit Request'}
-              </button>
+              <button type="submit" className="btn-submit" disabled={submitting}>{submitting ? 'Submitting...' : 'Submit Request'}</button>
             </div>
           </form>
         </section>

@@ -11,48 +11,52 @@ export default function AdminDashboard() {
   const [movements, setMovements] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    async function fetchDashboard() {
-      try {
-        // Total inventory items count
-        const { count: totalItems } = await supabase
-          .from('inventory_items').select('*', { count: 'exact', head: true });
+  async function fetchDashboard() {
+    try {
+      const { count: totalItems } = await supabase
+        .from('inventory_items').select('*', { count: 'exact', head: true });
+      const { count: lowStock } = await supabase
+        .from('inventory_items').select('*', { count: 'exact', head: true })
+        .lt('quantity', 5);
+      const { count: pendingRequests } = await supabase
+        .from('requests').select('*', { count: 'exact', head: true })
+        .eq('status', 'Pending');
+      const { count: activeUsers } = await supabase
+        .from('profiles').select('*', { count: 'exact', head: true })
+        .eq('status', 'Active');
 
-        // Low stock (quantity < 5)
-        const { count: lowStock } = await supabase
-          .from('inventory_items').select('*', { count: 'exact', head: true })
-          .lt('quantity', 5);
+      setStats({
+        totalItems: totalItems || 0,
+        lowStock: lowStock || 0,
+        pendingRequests: pendingRequests || 0,
+        activeUsers: activeUsers || 0,
+      });
 
-        // Pending requests count
-        const { count: pendingRequests } = await supabase
-          .from('requests').select('*', { count: 'exact', head: true })
-          .eq('status', 'Pending');
-
-        // Active users count
-        const { count: activeUsers } = await supabase
-          .from('profiles').select('*', { count: 'exact', head: true })
-          .eq('status', 'Active');
-
-        setStats({
-          totalItems: totalItems || 0,
-          lowStock: lowStock || 0,
-          pendingRequests: pendingRequests || 0,
-          activeUsers: activeUsers || 0,
-        });
-
-        // Recent movements
-        const { data: movData } = await supabase
-          .from('stock_movements')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .limit(5);
-        setMovements(movData || []);
-      } catch (err) {
-        console.error('Dashboard fetch error:', err);
-      }
-      setLoading(false);
+      const { data: movData } = await supabase
+        .from('stock_movements')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(5);
+      setMovements(movData || []);
+    } catch (err) {
+      console.error('Dashboard fetch error:', err);
     }
+    setLoading(false);
+  }
+
+  useEffect(() => {
     fetchDashboard();
+  }, []);
+
+  // Realtime: refresh dashboard when inventory, requests, or movements change
+  useEffect(() => {
+    const channel = supabase
+      .channel('admin-dashboard-realtime')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory_items' }, () => fetchDashboard())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'requests' }, () => fetchDashboard())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'stock_movements' }, () => fetchDashboard())
+      .subscribe();
+    return () => supabase.removeChannel(channel);
   }, []);
 
   function timeAgo(dateStr) {

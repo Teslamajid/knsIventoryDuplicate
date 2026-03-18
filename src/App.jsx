@@ -5,6 +5,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import Landing from './pages/Landing';
 import SignIn from './pages/SignIn';
 import SignUp from './pages/SignUp';
+import NotFound from './pages/NotFound';
 
 // Admin pages
 import AdminDashboard from './pages/admin/AdminDashboard';
@@ -43,6 +44,9 @@ export default function App() {
       <Route path="/user/my-inventory" element={<ProtectedRoute role="user"><MyInventory /></ProtectedRoute>} />
       <Route path="/user/submit-request" element={<ProtectedRoute role="user"><SubmitRequest /></ProtectedRoute>} />
       <Route path="/user/my-requests" element={<ProtectedRoute role="user"><MyRequests /></ProtectedRoute>} />
+
+      {/* 404 Catch-all */}
+      <Route path="*" element={<NotFound />} />
     </Routes>
   );
 }

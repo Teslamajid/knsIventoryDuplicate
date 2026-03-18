@@ -13,47 +13,56 @@ export default function UserDashboard() {
   const [counts, setCounts] = useState({ assigned: 0, pending: 0, approved: 0 });
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    async function fetch() {
-      if (!profile?.id) { setLoading(false); return; }
-      try {
-        // Items assigned to this user
-        const { data: items } = await supabase
-          .from('inventory_items')
-          .select('*')
-          .eq('assigned_to', profile.id)
-          .limit(5);
+  async function fetchUserDashboard() {
+    if (!profile?.id) { setLoading(false); return; }
+    try {
+      const { data: items } = await supabase
+        .from('inventory_items')
+        .select('*')
+        .eq('assigned_to', profile.id)
+        .limit(5);
 
-        // User's recent requests
-        const { data: reqs } = await supabase
-          .from('requests')
-          .select('*')
-          .eq('requestor_id', profile.id)
-          .order('created_at', { ascending: false })
-          .limit(5);
+      const { data: reqs } = await supabase
+        .from('requests')
+        .select('*')
+        .eq('requestor_id', profile.id)
+        .order('created_at', { ascending: false })
+        .limit(5);
 
-        // Counts
-        const { count: pendingCount } = await supabase
-          .from('requests').select('*', { count: 'exact', head: true })
-          .eq('requestor_id', profile.id).eq('status', 'Pending');
+      const { count: pendingCount } = await supabase
+        .from('requests').select('*', { count: 'exact', head: true })
+        .eq('requestor_id', profile.id).eq('status', 'Pending');
 
-        const { count: approvedCount } = await supabase
-          .from('requests').select('*', { count: 'exact', head: true })
-          .eq('requestor_id', profile.id).eq('status', 'Approved');
+      const { count: approvedCount } = await supabase
+        .from('requests').select('*', { count: 'exact', head: true })
+        .eq('requestor_id', profile.id).eq('status', 'Approved');
 
-        setAssignedItems(items || []);
-        setRecentRequests(reqs || []);
-        setCounts({
-          assigned: (items || []).length,
-          pending: pendingCount || 0,
-          approved: approvedCount || 0,
-        });
-      } catch (err) {
-        console.error('Dashboard fetch error:', err);
-      }
-      setLoading(false);
+      setAssignedItems(items || []);
+      setRecentRequests(reqs || []);
+      setCounts({
+        assigned: (items || []).length,
+        pending: pendingCount || 0,
+        approved: approvedCount || 0,
+      });
+    } catch (err) {
+      console.error('Dashboard fetch error:', err);
     }
-    fetch();
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    fetchUserDashboard();
+  }, [profile]);
+
+  // Realtime: refresh when user's items or requests change
+  useEffect(() => {
+    if (!profile?.id) return;
+    const channel = supabase
+      .channel('user-dashboard-realtime')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory_items' }, () => fetchUserDashboard())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'requests', filter: `requestor_id=eq.${profile.id}` }, () => fetchUserDashboard())
+      .subscribe();
+    return () => supabase.removeChannel(channel);
   }, [profile]);
 
   const statusBadge = (status) => {

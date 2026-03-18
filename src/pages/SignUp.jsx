@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { validateEmail, validatePassword, validateName } from '../utils/validation';
 import '../styles/Auth.css';
 
 export default function SignUp() {
@@ -14,11 +15,12 @@ export default function SignUp() {
 
   async function handleSubmit(e) {
     e.preventDefault();
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
-      setTimeout(() => setError(''), 5000);
-      return;
-    }
+    const nameErr = validateName(fullName);
+    if (nameErr) { setError(nameErr); setTimeout(() => setError(''), 5000); return; }
+    const emailErr = validateEmail(email);
+    if (emailErr) { setError(emailErr); setTimeout(() => setError(''), 5000); return; }
+    const passErr = validatePassword(password);
+    if (passErr) { setError(passErr); setTimeout(() => setError(''), 5000); return; }
     setSubmitting(true);
     setError('');
     const result = await signup(fullName.trim(), email.trim(), password);
